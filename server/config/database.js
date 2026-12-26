@@ -11,7 +11,10 @@ if (!existsSync(dataDir)) {
   mkdirSync(dataDir, { recursive: true })
 }
 
-const dbPath = join(dataDir, 'blog.db')
+const dbPath = process.env.BLOG_DB_PATH || join(dataDir, 'blog.db')
+if (!existsSync(dirname(dbPath))) {
+  mkdirSync(dirname(dbPath), { recursive: true })
+}
 const db = new Database(dbPath)
 
 db.pragma('journal_mode = WAL')
@@ -218,8 +221,8 @@ try {
   db.exec('ALTER TABLE users ADD COLUMN email TEXT')
 } catch (e) { /* column already exists */ }
 
-// Initialize default data in async IIFE
-;(async () => {
+// Initialize default data（顶层 await 保证服务启动前种子数据已就绪）
+{
   // Initialize default user
   const initUser = db.prepare('SELECT COUNT(*) as count FROM users')
   if (initUser.get().count === 0) {
@@ -338,6 +341,7 @@ try {
       insertResource.run(...resource)
     })
   }
-})()
+}
+
 
 export default db

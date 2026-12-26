@@ -17,7 +17,7 @@ const attachTags = (post) => {
 
 router.get('/', optionalAuth, (req, res) => {
   const page = Math.max(parseInt(req.query.page) || 1, 1)
-  const limit = Math.min(Math.max(parseInt(req.query.limit) || 10, 1), 100)
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 10, 1), 200)
   const offset = (page - 1) * limit
 
   const status = req.user ? req.query.status : 'published'
@@ -38,8 +38,8 @@ router.get('/', optionalAuth, (req, res) => {
   }
 
   if (keyword) {
-    conditions.push('(p.title LIKE ? OR p.excerpt LIKE ?)')
-    params.push(`%${keyword}%`, `%${keyword}%`)
+    conditions.push('(p.title LIKE ? OR p.excerpt LIKE ? OR p.content LIKE ?)')
+    params.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`)
   }
 
   const whereSql = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''
@@ -66,6 +66,20 @@ router.get('/', optionalAuth, (req, res) => {
       limit,
       total
     }
+  })
+})
+
+// 公开的站点文章概览（只统计已发布文章）
+router.get('/overview', (req, res) => {
+  const row = db.prepare(`
+    SELECT COUNT(*) as postCount, COALESCE(SUM(view_count), 0) as totalViews
+    FROM posts
+    WHERE status = 'published'
+  `).get()
+
+  res.json({
+    postCount: row.postCount,
+    totalViews: row.totalViews
   })
 })
 

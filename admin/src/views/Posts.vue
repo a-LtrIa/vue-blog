@@ -67,6 +67,9 @@
             <td>{{ formatDate(post.created_at) }}</td>
             <td class="actions">
               <router-link :to="`/posts/${post.id}/edit`" class="btn btn-secondary btn-sm">编辑</router-link>
+              <button @click="handleToggleStatus(post)" class="btn btn-secondary btn-sm" :disabled="togglingId === post.id">
+                {{ post.status === 'published' ? '转为草稿' : '发布' }}
+              </button>
               <button @click="handleDelete(post.id)" class="btn btn-danger btn-sm">删除</button>
             </td>
           </tr>
@@ -96,6 +99,7 @@ const posts = ref([])
 const categories = ref([])
 const loading = ref(false)
 const errorMessage = ref('')
+const togglingId = ref(null)
 const page = ref(1)
 const pagination = reactive({ total: 0, limit: PAGE_SIZE, page: 1 })
 const filters = reactive({
@@ -148,6 +152,20 @@ const goPage = (target) => {
   if (target < 1 || target > totalPages.value) return
   page.value = target
   loadPosts()
+}
+
+const handleToggleStatus = async (post) => {
+  const nextStatus = post.status === 'published' ? 'draft' : 'published'
+  togglingId.value = post.id
+  errorMessage.value = ''
+  try {
+    await postsApi.update(post.id, { status: nextStatus })
+    post.status = nextStatus
+  } catch (err) {
+    errorMessage.value = err.response?.data?.error || '更新状态失败'
+  } finally {
+    togglingId.value = null
+  }
 }
 
 const handleDelete = async (id) => {

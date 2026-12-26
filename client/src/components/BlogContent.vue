@@ -22,7 +22,7 @@
             <!-- Stats Grid -->
             <div class="stats-grid">
               <div class="stat-item">
-                <span class="stat-num">{{ posts.length }}</span>
+                <span class="stat-num">{{ siteStats.postCount || posts.length }}</span>
                 <span class="stat-label">文章</span>
               </div>
               <div class="stat-item">
@@ -96,6 +96,9 @@
       <main class="right-content">
         <!-- Post Reading View -->
         <div v-if="selectedPost" class="post-reading-view">
+          <div class="reading-progress">
+            <div class="reading-progress-bar" :style="{ width: readingProgress + '%' }"></div>
+          </div>
           <button class="back-btn" @click="closePost">
             <ArrowLeft :size="20" />
             <span>返回列表</span>
@@ -119,7 +122,7 @@
               </div>
             </header>
 
-            <div class="reading-body" v-html="renderedContent"></div>
+            <div class="reading-body" ref="readingBodyRef" v-html="renderedContent"></div>
 
             <footer class="reading-footer">
               <div class="reading-author">
@@ -130,6 +133,27 @@
                 </div>
               </div>
             </footer>
+
+            <nav class="reading-nav" v-if="prevPost || nextPost">
+              <button
+                type="button"
+                class="reading-nav-btn"
+                :disabled="!prevPost"
+                @click="prevPost && viewPost(prevPost, backTarget)"
+              >
+                <span class="reading-nav-label">← 上一篇</span>
+                <span class="reading-nav-title">{{ prevPost ? prevPost.title : '已经是最早的文章了' }}</span>
+              </button>
+              <button
+                type="button"
+                class="reading-nav-btn reading-nav-next"
+                :disabled="!nextPost"
+                @click="nextPost && viewPost(nextPost, backTarget)"
+              >
+                <span class="reading-nav-label">下一篇 →</span>
+                <span class="reading-nav-title">{{ nextPost ? nextPost.title : '已经是最新的文章了' }}</span>
+              </button>
+            </nav>
           </article>
         </div>
 
@@ -325,7 +349,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, nextTick, h } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick, h, inject } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { marked } from 'marked'
 import { postsApi } from '../api/index.js'
@@ -415,6 +439,10 @@ const postContent = ref({})
 const isLoadingPost = ref(false)
 const backTarget = ref('/articles')
 const showProfileCard = ref(false)
+const readingBodyRef = ref(null)
+const readingProgress = ref(0)
+const allPublishedPosts = ref(null)
+const siteStats = inject('siteStats', ref({ postCount: 0, totalViews: 0 }))
 
 // 公告数据
 const announcements = ref([])
@@ -468,7 +496,42 @@ const renderedContent = computed(() => {
 })
 
 const totalViews = computed(() => {
+  if (siteStats.value.totalViews) return siteStats.value.totalViews
   return props.posts.reduce((sum, post) => sum + (post.view_count || 0), 0)
+})
+
+// 阅读页：上一篇 / 下一篇
+const ensureAllPosts = async () => {
+  if (allPublishedPosts.value) return
+  try {
+    const { data } = await postsApi.getAll({ status: 'published', limit: 200 })
+    allPublishedPosts.value = data?.posts || []
+  } catch (err) {
+    allPublishedPosts.value = []
+  }
+}
+
+const sortedAllPosts = computed(() => {
+  const list = allPublishedPosts.value || props.posts
+  return [...list].sort((a, b) => parseDate(b.created_at) - parseDate(a.created_at))
+})
+
+const currentPostIndex = computed(() => {
+  const slug = selectedPost.value?.slug || postContent.value?.slug
+  if (!slug) return -1
+  return sortedAllPosts.value.findIndex((p) => p.slug === slug)
+})
+
+const prevPost = computed(() => {
+  const idx = currentPostIndex.value
+  if (idx < 0) return null
+  return sortedAllPosts.value[idx + 1] || null
+})
+
+const nextPost = computed(() => {
+  const idx = currentPostIndex.value
+  if (idx < 0) return null
+  return idx > 0 ? sortedAllPosts.value[idx - 1] : null
 })
 
 const runningTime = ref('')
@@ -659,6 +722,54 @@ const handleAvatarError = (e) => {
   e.target.src = defaultAvatar
 }
 
+const applyArticleTitle = () => {
+  const siteName = props.settings?.site_name || '我的博客'
+  document.title = postContent.value?.title
+    ? `${postContent.value.title} - ${siteName}`
+    : siteName
+}
+
+// 为阅读页代码块添加复制按钮
+const enhanceCodeBlocks = () => {
+  const container = readingBodyRef.value
+  if (!container) return
+  container.querySelectorAll('pre').forEach((pre) => {
+    if (pre.querySelector('.code-copy-btn')) return
+    pre.classList.add('code-block')
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'code-copy-btn'
+    btn.textContent = '复制'
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation()
+      const code = pre.querySelector('code')?.innerText ?? pre.innerText
+      try {
+        await navigator.clipboard.writeText(code)
+      } catch {
+        const textarea = document.createElement('textarea')
+        textarea.value = code
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        document.execCommand('copy')
+        document.body.removeChild(textarea)
+      }
+      btn.textContent = '已复制'
+      setTimeout(() => { btn.textContent = '复制' }, 1500)
+    })
+    pre.appendChild(btn)
+  })
+}
+
+const updateReadingProgress = () => {
+  if (!selectedPost.value) return
+  const docHeight = document.documentElement.scrollHeight - window.innerHeight
+  readingProgress.value = docHeight > 0
+    ? Math.min(100, Math.max(0, (window.scrollY / docHeight) * 100))
+    : 0
+}
+
 const viewPost = async (post, fromPath = '/articles') => {
   if (post.post_type === 'external' && post.external_url) {
     window.open(post.external_url, '_blank')
@@ -666,6 +777,7 @@ const viewPost = async (post, fromPath = '/articles') => {
   }
   backTarget.value = fromPath || '/articles'
   selectedPost.value = post
+  readingProgress.value = 0
   isLoadingPost.value = true
   try {
     const res = await postsApi.getBySlug(post.slug)
@@ -676,12 +788,18 @@ const viewPost = async (post, fromPath = '/articles') => {
   } finally {
     isLoadingPost.value = false
   }
+  await ensureAllPosts()
+  await nextTick()
+  enhanceCodeBlocks()
+  applyArticleTitle()
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 const closePost = () => {
   selectedPost.value = null
   postContent.value = {}
+  readingProgress.value = 0
+  document.title = props.settings?.site_name || '我的博客'
   router.push(backTarget.value)
 }
 
@@ -745,6 +863,7 @@ const handleScroll = () => {
 
   rafId = requestAnimationFrame(() => {
     rafId = null
+    updateReadingProgress()
     const now = performance.now()
     if (now - lastScrollRecorded < 16) return
     applySidebarTransform()
@@ -805,7 +924,10 @@ watch(() => route.query.read, async (slug) => {
       }
     }
     // 清除 query，避免刷新重复触发
-    router.replace({ path: '/', query: {} })
+    await router.replace({ path: '/', query: {} })
+    await nextTick()
+    enhanceCodeBlocks()
+    applyArticleTitle()
   }
 }, { immediate: true })
 </script>
@@ -1711,6 +1833,120 @@ watch(() => route.query.read, async (slug) => {
   border-color: var(--border-hover);
   color: var(--text-primary);
   transform: translateX(-4px);
+}
+
+.reading-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 1200;
+  pointer-events: none;
+  background: transparent;
+}
+
+.reading-progress-bar {
+  height: 100%;
+  background: #2997ff;
+  border-radius: 0 2px 2px 0;
+  transition: width 0.1s linear;
+  box-shadow: 0 0 8px rgba(0, 102, 204, 0.35);
+}
+
+.reading-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 32px 48px 56px;
+}
+
+.reading-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.reading-nav-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.25);
+  transform: translateY(-1px);
+}
+
+.reading-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.reading-nav-next {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.reading-nav-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+  letter-spacing: 0.02em;
+}
+
+.reading-nav-title {
+  font-size: 14px;
+  color: var(--text-primary);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.reading-body :deep(.code-block) {
+  position: relative;
+}
+
+.reading-body :deep(.code-copy-btn) {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.2s ease;
+}
+
+.reading-body :deep(.code-block:hover .code-copy-btn),
+.reading-body :deep(.code-copy-btn:focus) {
+  opacity: 1;
+}
+
+.reading-body :deep(.code-copy-btn:hover) {
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.95);
+}
+
+@media (max-width: 768px) {
+  .reading-nav {
+    grid-template-columns: 1fr;
+    margin: 24px 24px 40px;
+  }
+
+  .reading-body :deep(.code-copy-btn) {
+    opacity: 1;
+  }
 }
 
 .reading-article {

@@ -202,10 +202,16 @@ const filteredPosts = computed(() => {
 })
 
 const categoriesWithPosts = computed(() => {
-  return allCategories.value.map(cat => ({
+  const list = allCategories.value.map(cat => ({
     ...cat,
     posts: filteredPosts.value.filter(p => p.category_id === cat.id)
   }))
+  // 未分类文章也要在仓库中可见
+  const uncategorized = filteredPosts.value.filter(p => !p.category_id || !allCategories.value.some(c => c.id === p.category_id))
+  if (uncategorized.length > 0) {
+    list.push({ id: '__uncategorized__', name: '未分类', posts: uncategorized })
+  }
+  return list
 })
 
 const timelineGroups = computed(() => {
@@ -258,8 +264,11 @@ const goBack = () => {
 const enterFolder = (cat) => {
   singleCategoryView.value = true
   singleCategoryName.value = cat.name
-  singleCategoryPosts.value = allPosts.value.filter(p => p.category_id === cat.id)
-  router.replace({ path: '/articles', query: { category: cat.name, view: 'single' } })
+  singleCategoryPosts.value = cat.id === '__uncategorized__'
+    ? allPosts.value.filter(p => !p.category_id || !allCategories.value.some(c => c.id === p.category_id))
+    : allPosts.value.filter(p => p.category_id === cat.id)
+  const param = cat.id === '__uncategorized__' ? '未分类' : cat.name
+  router.replace({ path: '/articles', query: { category: param, view: 'single' } })
 }
 
 const formatDate = (dateStr) => {
@@ -300,6 +309,13 @@ const loadData = async () => {
     }
 
     if (catParam && viewParam === 'single') {
+      if (catParam === '未分类' || catParam === 'uncategorized') {
+        singleCategoryView.value = true
+        singleCategoryName.value = '未分类'
+        singleCategoryPosts.value = allPosts.value.filter(
+          p => !p.category_id || !allCategories.value.some(c => c.id === p.category_id)
+        )
+      }
       const matchedCat = allCategories.value.find(
         c => c.name === catParam || c.slug === catParam
       )

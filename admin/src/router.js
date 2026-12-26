@@ -183,4 +183,33 @@ router.beforeEach((to) => {
   return true
 })
 
+const ROUTE_TITLES = {
+  Dashboard: '仪表盘',
+  Posts: '文章管理',
+  PostEdit: '编辑文章',
+  Categories: '分类管理',
+  Tags: '标签管理',
+  Music: '音乐管理',
+  MusicEdit: '编辑音乐',
+  Tools: '工具管理',
+  ToolEdit: '编辑工具',
+  Resources: '资源管理',
+  ResourceEdit: '编辑资源',
+  Announcements: '公告管理',
+  AnnouncementEdit: '编辑公告',
+  FriendLinks: '友链管理',
+  FriendLinkEdit: '编辑友链',
+  Backgrounds: '背景管理',
+  Feedback: '留言管理',
+  Settings: '站点设置',
+  Login: '登录',
+  ForgotPassword: '忘记密码',
+  ResetPassword: '重置密码'
+}
+
+router.afterEach((to) => {
+  const title = ROUTE_TITLES[to.name] || ''
+  document.title = title ? `${title} - 后台管理` : '后台管理'
+})
+
 export default router

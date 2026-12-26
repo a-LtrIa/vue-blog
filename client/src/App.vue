@@ -52,6 +52,9 @@ const socialLinks = ref([])
 const categories = ref([])
 const posts = ref([])
 const tags = ref([])
+const siteStats = ref({ postCount: 0, totalViews: 0 })
+
+provide('siteStats', siteStats)
 
 const loadBackground = async () => {
   try {
@@ -72,12 +75,13 @@ const loadBackground = async () => {
 
 const fetchData = async () => {
   try {
-    const [settingsRes, socialRes, categoriesRes, postsRes, tagsRes] = await Promise.all([
+    const [settingsRes, socialRes, categoriesRes, postsRes, tagsRes, overviewRes] = await Promise.all([
       settingsApi.getAll(),
       settingsApi.getSocialLinks(),
       categoriesApi.getAll(),
       postsApi.getAll({ status: 'published', limit: 3 }),
-      tagsApi.getAll()
+      tagsApi.getAll(),
+      postsApi.getOverview().catch(() => ({ data: { postCount: 0, totalViews: 0 } }))
     ])
 
     settings.value = { ...settings.value, ...settingsRes.data }
@@ -85,6 +89,10 @@ const fetchData = async () => {
     categories.value = categoriesRes.data?.categories || categoriesRes.data || []
     posts.value = postsRes.data?.posts || []
     tags.value = tagsRes.data?.tags || tagsRes.data || []
+    siteStats.value = {
+      postCount: overviewRes.data?.postCount ?? posts.value.length,
+      totalViews: overviewRes.data?.totalViews ?? 0
+    }
   } catch (error) {
     console.error('数据加载失败', error)
   }

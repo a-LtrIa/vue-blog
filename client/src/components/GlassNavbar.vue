@@ -165,14 +165,19 @@
               placeholder="搜索文章..."
               class="search-panel-input"
               @input="handleSearchInput"
-              @keyup.enter="performSearch"
+              @keydown.down.prevent="moveSelection(1)"
+              @keydown.up.prevent="moveSelection(-1)"
+              @keydown.enter.prevent="openSelected"
               @keydown.escape="closeSearch"
               ref="searchInput"
             />
             <kbd class="search-kbd">esc</kbd>
           </div>
           <div class="search-panel-results" v-if="searchQuery.trim()">
-            <div v-if="searchResults.length">
+            <div v-if="searchLoading" class="search-panel-empty">
+              <span>搜索中...</span>
+            </div>
+            <div v-else-if="searchResults.length">
               <div
                 v-for="(result, index) in searchResults"
                 :key="result.id"
@@ -184,6 +189,7 @@
                 <FileText :size="16" class="search-panel-item-icon" />
                 <div class="search-panel-item-content">
                   <span class="search-panel-item-title">{{ result.title }}</span>
+                  <span v-if="result.excerpt" class="search-panel-item-excerpt">{{ result.excerpt }}</span>
                   <span class="search-panel-item-meta">
                     <span v-if="result.category_name" class="search-panel-item-cat">{{ result.category_name }}</span>
                     <span class="search-panel-item-date">{{ formatSearchDate(result.created_at) }}</span>
@@ -241,7 +247,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Home, FileText, Search, FolderOpen, ChevronDown, Wrench, Share2, Link, X } from 'lucide-vue-next'
 import { parseDate } from '../utils/date.js'
-import { friendLinksApi } from '../api/index.js'
+import { friendLinksApi, postsApi } from '../api/index.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -271,6 +277,8 @@ const searchQuery = ref('')
 const searchResults = ref([])
 const searchInput = ref(null)
 const selectedIndex = ref(0)
+const searchLoading = ref(false)
+let searchRequestId = 0
 
 
 
@@ -340,6 +348,8 @@ const closeSearch = () => {
   searchQuery.value = ''
   searchResults.value = []
   selectedIndex.value = 0
+  searchLoading.value = false
+  searchRequestId += 1
 }
 
 const formatSearchDate = (dateStr) => {
@@ -348,15 +358,55 @@ const formatSearchDate = (dateStr) => {
   return date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })
 }
 
-const performSearch = () => {
-  if (!searchQuery.value.trim()) return
+const performSearch = async () => {
+  const keyword = searchQuery.value.trim()
+  if (!keyword) {
+    searchResults.value = []
+    searchLoading.value = false
+    return
+  }
 
-  const query = searchQuery.value.toLowerCase()
-  searchResults.value = props.posts.filter(post =>
-    post.title.toLowerCase().includes(query) ||
-    post.excerpt?.toLowerCase().includes(query) ||
-    post.content?.toLowerCase().includes(query)
-  ).slice(0, 5)
+  const requestId = ++searchRequestId
+  searchLoading.value = true
+  selectedIndex.value = 0
+
+  try {
+    // 从服务端搜索全部已发布文章（标题 / 摘要 / 正文）
+    const { data } = await postsApi.getAll({
+      status: 'published',
+      q: keyword,
+      limit: 8
+    })
+    if (requestId !== searchRequestId) return
+    searchResults.value = data?.posts || []
+  } catch (err) {
+    if (requestId !== searchRequestId) return
+    // 接口失败时回退到本地已有文章
+    const query = keyword.toLowerCase()
+    searchResults.value = props.posts.filter(post =>
+      post.title.toLowerCase().includes(query) ||
+      post.excerpt?.toLowerCase().includes(query)
+    ).slice(0, 8)
+  } finally {
+    if (requestId === searchRequestId) {
+      searchLoading.value = false
+    }
+  }
+}
+
+const moveSelection = (step) => {
+  if (!searchResults.value.length) return
+  const len = searchResults.value.length
+  selectedIndex.value = (selectedIndex.value + step + len) % len
+}
+
+const openSelected = () => {
+  const result = searchResults.value[selectedIndex.value]
+  if (result) {
+    goToPost(result)
+  } else {
+    performSearch()
+  }
 }
 
 const handleScroll = () => {
@@ -896,6 +946,16 @@ onUnmounted(() => {
   display: block;
   font-size: 14px;
   color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-panel-item-excerpt {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -7,6 +7,40 @@ import { sendEmail } from '../services/email.js'
 
 const router = express.Router()
 
+// 登录失败限流：同一 IP 在窗口期内失败次数过多则暂时锁定
+const LOGIN_WINDOW_MS = 15 * 60 * 1000
+const LOGIN_MAX_FAILURES = Number(process.env.LOGIN_MAX_FAILURES) || 10
+const loginFailures = new Map()
+
+const getClientKey = (req) => req.ip || req.socket?.remoteAddress || 'unknown'
+
+const getActiveFailure = (key) => {
+  const entry = loginFailures.get(key)
+  if (!entry) return null
+  if (Date.now() > entry.resetAt) {
+    loginFailures.delete(key)
+    return null
+  }
+  return entry
+}
+
+const recordLoginFailure = (key) => {
+  const now = Date.now()
+  let entry = getActiveFailure(key)
+  if (!entry) {
+    entry = { count: 0, resetAt: now + LOGIN_WINDOW_MS }
+  }
+  entry.count += 1
+  loginFailures.set(key, entry)
+
+  if (loginFailures.size > 5000) {
+    for (const [k, v] of loginFailures.entries()) {
+      if (now > v.resetAt) loginFailures.delete(k)
+    }
+  }
+  return entry
+}
+
 // 生成随机令牌
 const generateResetToken = () => {
   return crypto.randomBytes(32).toString('hex')
@@ -38,18 +72,29 @@ router.post('/login', (req, res) => {
     return res.status(400).json({ error: '用户名和密码不能为空' })
   }
 
+  const clientKey = getClientKey(req)
+  const activeFailure = getActiveFailure(clientKey)
+  if (activeFailure && activeFailure.count >= LOGIN_MAX_FAILURES) {
+    const retryAfter = Math.max(1, Math.ceil((activeFailure.resetAt - Date.now()) / 1000))
+    res.set('Retry-After', String(retryAfter))
+    return res.status(429).json({ error: `登录尝试次数过多，请 ${Math.ceil(retryAfter / 60)} 分钟后再试` })
+  }
+
   const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username)
 
   if (!user) {
+    recordLoginFailure(clientKey)
     return res.status(401).json({ error: '用户名或密码错误' })
   }
 
   const isValid = bcrypt.compareSync(password, user.password)
 
   if (!isValid) {
+    recordLoginFailure(clientKey)
     return res.status(401).json({ error: '用户名或密码错误' })
   }
 
+  loginFailures.delete(clientKey)
   const token = generateToken({ id: user.id, username: user.username })
 
   res.json({

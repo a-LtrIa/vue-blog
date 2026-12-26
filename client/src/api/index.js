@@ -8,7 +8,8 @@ const api = axios.create({
 export const postsApi = {
   getAll: (params) => api.get('/posts', { params }),
   getOne: (id) => api.get(`/posts/${id}`),
-  getBySlug: (slug) => api.get(`/posts/slug/${slug}`)
+  getBySlug: (slug) => api.get(`/posts/slug/${slug}`),
+  getOverview: () => api.get('/posts/overview')
 }
 
 export const categoriesApi = {

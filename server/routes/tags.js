@@ -8,7 +8,9 @@ const router = express.Router()
 router.get('/', (req, res) => {
   const tags = db.prepare(`
     SELECT t.*,
-      (SELECT COUNT(*) FROM post_tags WHERE tag_id = t.id) as post_count
+      (SELECT COUNT(*) FROM post_tags pt
+       JOIN posts p ON p.id = pt.post_id
+       WHERE pt.tag_id = t.id AND p.status = 'published') as post_count
     FROM tags t
     ORDER BY t.name ASC
   `).all()

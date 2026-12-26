@@ -88,29 +88,48 @@
 
         <div class="form-group" v-if="form.post_type === 'local'">
           <div class="content-label-row">
-            <label>内容（支持 Markdown）</label>
-            <div class="view-toggle">
+            <label>内容（支持 Markdown）<span class="content-meta">{{ wordCount }} 字 · 约 {{ readingTime }} 分钟</span></label>
+            <div class="content-tools">
               <button
                 type="button"
-                :class="['toggle-btn', { active: contentView === 'edit' }]"
-                @click="contentView = 'edit'"
+                class="btn btn-secondary btn-sm"
+                @click="captureCursorForImage"
+                :disabled="uploadingContentImage"
               >
-                编辑
+                {{ uploadingContentImage ? '上传中...' : '插入图片' }}
               </button>
-              <button
-                type="button"
-                :class="['toggle-btn', { active: contentView === 'preview' }]"
-                @click="contentView = 'preview'"
-              >
-                预览
-              </button>
+              <input
+                ref="contentImageInput"
+                type="file"
+                accept="image/*"
+                style="display: none"
+                @change="handleContentImageUpload"
+              />
+              <div class="view-toggle">
+                <button
+                  type="button"
+                  :class="['toggle-btn', { active: contentView === 'edit' }]"
+                  @click="contentView = 'edit'"
+                >
+                  编辑
+                </button>
+                <button
+                  type="button"
+                  :class="['toggle-btn', { active: contentView === 'preview' }]"
+                  @click="contentView = 'preview'"
+                >
+                  预览
+                </button>
+              </div>
             </div>
           </div>
           <textarea
+            ref="contentTextarea"
             v-show="contentView === 'edit'"
             v-model="form.content"
             rows="20"
             placeholder="请输入 Markdown 格式的文章内容"
+            @keydown="handleContentKeydown"
           ></textarea>
           <div v-show="contentView === 'preview'" class="markdown-preview" v-html="renderedContent"></div>
         </div>
@@ -136,8 +155,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { marked } from 'marked'
 import { postsApi, categoriesApi, tagsApi, uploadApi } from '../api/modules.js'
 
@@ -165,6 +184,12 @@ const loading = ref(false)
 const newTagName = ref('')
 const creatingTag = ref(false)
 const contentView = ref('edit')
+const contentTextarea = ref(null)
+const contentImageInput = ref(null)
+const uploadingContentImage = ref(false)
+const initialSnapshot = ref('')
+const saved = ref(false)
+const cursorBeforeImage = ref(null)
 
 const selectedTags = computed(() => {
   return allTags.value.filter(t => form.value.tags.includes(t.id))
@@ -178,6 +203,81 @@ const renderedContent = computed(() => {
   if (!form.value.content) return '<p style="color: #999;">暂无内容</p>'
   return marked.parse(form.value.content)
 })
+
+const wordCount = computed(() => {
+  return (form.value.content || '').replace(/\s+/g, '').length
+})
+
+const readingTime = computed(() => Math.max(1, Math.ceil(wordCount.value / 400)))
+
+const currentSnapshot = () => JSON.stringify({ ...form.value, tags: [...form.value.tags].sort((a, b) => a - b) })
+const isDirty = computed(() => {
+  if (saved.value) return false
+  return Boolean(initialSnapshot.value) && currentSnapshot() !== initialSnapshot.value
+})
+
+onBeforeRouteLeave(() => {
+  if (isDirty.value) {
+    return window.confirm('有未保存的修改，确定要离开吗？')
+  }
+  return true
+})
+
+const handleBeforeUnload = (e) => {
+  if (isDirty.value) {
+    e.preventDefault()
+    e.returnValue = ''
+  }
+}
+
+const captureCursorForImage = () => {
+  if (contentTextarea.value) {
+    cursorBeforeImage.value = contentTextarea.value.selectionStart
+  }
+  contentImageInput.value?.click()
+}
+
+const handleContentImageUpload = async (e) => {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+
+  uploadingContentImage.value = true
+  try {
+    const { data } = await uploadApi.uploadImage(file, 'content')
+    const alt = file.name.replace(/\.[^.]+$/, '') || 'image'
+    const snippet = `\n![${alt}](${data.url})\n`
+    const content = form.value.content || ''
+    const pos = cursorBeforeImage.value ?? content.length
+    form.value.content = content.slice(0, pos) + snippet + content.slice(pos)
+    cursorBeforeImage.value = null
+    contentView.value = 'edit'
+    await nextTick()
+    if (contentTextarea.value) {
+      const nextPos = pos + snippet.length
+      contentTextarea.value.focus()
+      contentTextarea.value.setSelectionRange(nextPos, nextPos)
+    }
+  } catch (err) {
+    alert(err.response?.data?.error || '图片上传失败')
+  } finally {
+    uploadingContentImage.value = false
+  }
+}
+
+const handleContentKeydown = (e) => {
+  if (e.key === 'Tab') {
+    e.preventDefault()
+    const el = e.target
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const value = form.value.content || ''
+    form.value.content = value.slice(0, start) + '  ' + value.slice(end)
+    nextTick(() => {
+      el.selectionStart = el.selectionEnd = start + 2
+    })
+  }
+}
 
 const addTag = (e) => {
   const tagId = parseInt(e.target.value)
@@ -234,6 +334,8 @@ const handleSubmit = async () => {
     } else {
       await postsApi.create(form.value)
     }
+    saved.value = true
+    initialSnapshot.value = currentSnapshot()
     router.push('/posts')
   } catch (err) {
     alert(err.response?.data?.error || '保存失败')
@@ -242,30 +344,51 @@ const handleSubmit = async () => {
   }
 }
 
-onMounted(async () => {
-  const [catsRes, tagsRes] = await Promise.all([
-    categoriesApi.getAll(),
-    tagsApi.getAll()
-  ])
-
-  categories.value = catsRes.data
-  allTags.value = tagsRes.data
-
-  if (isEdit.value) {
-    const { data: post } = await postsApi.getOne(route.params.id)
-    form.value = {
-      title: post.title,
-      slug: post.slug,
-      content: post.content || '',
-      excerpt: post.excerpt || '',
-      cover_image: post.cover_image || '',
-      category_id: post.category_id,
-      post_type: post.post_type || 'local',
-      external_url: post.external_url || '',
-      status: post.status,
-      tags: post.tags?.map(t => t.id) || []
-    }
+const handleGlobalKeydown = (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    if (!loading.value) handleSubmit()
   }
+}
+
+onMounted(async () => {
+  window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('beforeunload', handleBeforeUnload)
+
+  try {
+    const [catsRes, tagsRes] = await Promise.all([
+      categoriesApi.getAll(),
+      tagsApi.getAll()
+    ])
+
+    categories.value = catsRes.data
+    allTags.value = tagsRes.data
+
+    if (isEdit.value) {
+      const { data: post } = await postsApi.getOne(route.params.id)
+      form.value = {
+        title: post.title,
+        slug: post.slug,
+        content: post.content || '',
+        excerpt: post.excerpt || '',
+        cover_image: post.cover_image || '',
+        category_id: post.category_id,
+        post_type: post.post_type || 'local',
+        external_url: post.external_url || '',
+        status: post.status,
+        tags: post.tags?.map(t => t.id) || []
+      }
+    }
+    initialSnapshot.value = currentSnapshot()
+  } catch (err) {
+    alert(err.response?.data?.error || '加载文章失败')
+    router.push('/posts')
+  }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
 })
 </script>
 
@@ -305,7 +428,22 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.content-meta {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-ink-muted-48, #7a7a7a);
+}
+
+.content-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .view-toggle {
