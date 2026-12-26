@@ -157,7 +157,6 @@ body {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  background-attachment: fixed;
   opacity: 0;
   transform: scale(1.1);
   transition: opacity 1.5s ease, transform 2s cubic-bezier(0.16, 1, 0.3, 1);

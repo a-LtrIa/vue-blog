@@ -250,7 +250,6 @@ onUnmounted(() => {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  background-attachment: fixed;
   transform: scale(1.1);
   transition: transform 2s cubic-bezier(0.16, 1, 0.3, 1), opacity 1s ease;
   opacity: 0;
