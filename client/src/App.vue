@@ -6,10 +6,11 @@
         class="bg-image"
         :class="{ 'loaded': bgLoaded }"
         :style="bgLoaded ? { backgroundImage: `url(${bgImage})` } : {}"
-      ></div>
-      <div class="bg-gradient"></div>
-      <div class="bg-vignette"></div>
-      <div class="bg-noise"></div>
+      >
+        <div class="bg-gradient"></div>
+        <div class="bg-vignette"></div>
+        <div class="bg-noise"></div>
+      </div>
     </div>
 
     <!-- Router View -->
@@ -129,7 +130,7 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 #app {
@@ -142,10 +143,18 @@ body {
   position: fixed;
   top: 0;
   left: 0;
-  right: 0;
-  bottom: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
   z-index: -1;
+  overflow: hidden;
   background: #0f0f1a;
+  /* 把背景图和遮罩锁进同一个合成层，避免移动端滚动时分层错位 */
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  isolation: isolate;
 }
 
 .bg-image {
@@ -154,12 +163,14 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
+  overflow: hidden;
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
   opacity: 0;
   transform: scale(1.1);
   transition: opacity 1.5s ease, transform 2s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
 }
 
 .bg-image.loaded {
@@ -183,11 +194,9 @@ body {
 @keyframes gradientShift {
   0%, 100% {
     opacity: 1;
-    transform: scale(1);
   }
   50% {
     opacity: 0.8;
-    transform: scale(1.1);
   }
 }
 
