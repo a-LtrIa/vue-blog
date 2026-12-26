@@ -39,8 +39,8 @@ const initTransporter = () => {
   return transporter
 }
 
-const sendEmail = async ({ to, subject, html }) => {
-  const settings = getEmailSettings()
+const sendEmail = async ({ to, subject, html }, overrideSettings = null) => {
+  const settings = overrideSettings || getEmailSettings()
 
   if (!settings || !settings.smtp_host) {
     console.log('邮箱服务未配置，跳过发送邮件')
@@ -158,6 +158,11 @@ const saveEmailSettings = (settings) => {
   transporter = createTransporter(settings)
 }
 
+const getSavedPassword = () => {
+  const settings = getEmailSettings()
+  return settings?.smtp_password || ''
+}
+
 const getSettings = () => {
   const settings = getEmailSettings()
   if (!settings) {
@@ -180,6 +185,7 @@ const getSettings = () => {
 }
 
 export {
+  getSavedPassword,
   sendEmail,
   sendAdminNotification,
   sendUserNotification,

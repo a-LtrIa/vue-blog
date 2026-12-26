@@ -38,3 +38,15 @@ export const authMiddleware = (req, res, next) => {
   req.user = decoded
   next()
 }
+
+// 可选鉴权：带了有效 token 就标记为管理员，否则按游客处理（不报错）
+export const optionalAuth = (req, res, next) => {
+  const authHeader = req.headers.authorization
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const decoded = verifyToken(authHeader.substring(7))
+    if (decoded) {
+      req.user = decoded
+    }
+  }
+  next()
+}

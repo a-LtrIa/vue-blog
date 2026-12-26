@@ -1,12 +1,13 @@
 import express from 'express'
-import { authMiddleware } from '../middleware/auth.js'
+import { authMiddleware, optionalAuth } from '../middleware/auth.js'
 import db from '../config/database.js'
 import { normalizeDates, normalizeDatesArray } from '../utils/date.js'
 
 const router = express.Router()
 
-router.get('/', (req, res) => {
-  const { status, random } = req.query
+router.get('/', optionalAuth, (req, res) => {
+  const { random } = req.query
+  const status = req.user ? req.query.status : 'published'
 
   let sql = 'SELECT * FROM music'
   const conditions = []
@@ -31,10 +32,10 @@ router.get('/', (req, res) => {
   res.json(normalizeDatesArray(music))
 })
 
-router.get('/:id', (req, res) => {
+router.get('/:id', optionalAuth, (req, res) => {
   const music = db.prepare('SELECT * FROM music WHERE id = ?').get(req.params.id)
 
-  if (!music) {
+  if (!music || (music.status !== 'published' && !req.user)) {
     return res.status(404).json({ error: '音乐不存在' })
   }
 

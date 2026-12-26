@@ -1,12 +1,14 @@
 import express from 'express'
-import { authMiddleware } from '../middleware/auth.js'
+import { authMiddleware, optionalAuth } from '../middleware/auth.js'
 import db from '../config/database.js'
 import { normalizeDates, normalizeDatesArray } from '../utils/date.js'
 
 const router = express.Router()
 
-router.get('/', (req, res) => {
-  const { status, category } = req.query
+router.get('/', optionalAuth, (req, res) => {
+  const { category } = req.query
+  // 未登录只能看到已发布内容，避免草稿泄露
+  const status = req.user ? req.query.status : 'published'
 
   let sql = 'SELECT * FROM tools'
   const conditions = []
@@ -32,7 +34,7 @@ router.get('/', (req, res) => {
   res.json(normalizeDatesArray(tools))
 })
 
-router.get('/stats', (req, res) => {
+router.get('/stats', authMiddleware, (req, res) => {
   const totalRow = db.prepare('SELECT COUNT(*) as total FROM tools').get()
   const publishedRow = db.prepare("SELECT COUNT(*) as total FROM tools WHERE status = 'published'").get()
 
@@ -50,10 +52,10 @@ router.get('/stats', (req, res) => {
   })
 })
 
-router.get('/:id', (req, res) => {
+router.get('/:id', optionalAuth, (req, res) => {
   const tool = db.prepare('SELECT * FROM tools WHERE id = ?').get(req.params.id)
 
-  if (!tool) {
+  if (!tool || (tool.status !== 'published' && !req.user)) {
     return res.status(404).json({ error: '工具不存在' })
   }
 

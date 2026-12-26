@@ -233,9 +233,18 @@ const testingEmail = ref(false)
 const loadEmailSettings = async () => {
   try {
     const { data } = await emailApi.getSettings()
-    emailSettings.value = { ...emailSettings.value, ...data }
-    if (emailSettings.value.smtp_password === '********') {
-      emailSettings.value.smtp_password = ''
+    const settings = data?.data || data || {}
+    emailSettings.value = {
+      ...emailSettings.value,
+      smtp_host: settings.smtp_host || '',
+      smtp_port: settings.smtp_port || 465,
+      smtp_secure: Boolean(settings.smtp_secure),
+      smtp_user: settings.smtp_user || '',
+      smtp_password: '',
+      from_email: settings.from_email || '',
+      admin_email: settings.admin_email || '',
+      notify_admin: Boolean(settings.notify_admin),
+      notify_user: Boolean(settings.notify_user)
     }
   } catch (err) {
     console.error('加载邮箱设置失败:', err)

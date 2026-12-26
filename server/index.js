@@ -58,9 +58,32 @@ app.use('/api/music', musicRoutes)
 app.use('/api/feedback', feedbackRoutes)
 app.use('/api/email', emailRoutes)
 
+// 未匹配的 API 路由统一返回 JSON 404，避免返回 HTML
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: '接口不存在' })
+})
+
+// 生产环境：如果已构建前端产物，可由服务端直接托管（含 History 路由回退）
+const adminDist = join(__dirname, '..', 'admin', 'dist')
+if (existsSync(join(adminDist, 'index.html'))) {
+  app.use('/admin', express.static(adminDist))
+  app.get(['/admin', '/admin/*'], (req, res) => {
+    res.sendFile(join(adminDist, 'index.html'))
+  })
+}
+
+const clientDist = join(__dirname, '..', 'client', 'dist')
+if (existsSync(join(clientDist, 'index.html'))) {
+  app.use(express.static(clientDist))
+  app.get('*', (req, res) => {
+    res.sendFile(join(clientDist, 'index.html'))
+  })
+}
+
 app.use((err, req, res, next) => {
   console.error('Error:', err)
-  res.status(500).json({ error: '服务器内部错误' })
+  const status = err.status || err.statusCode || 500
+  res.status(status).json({ error: status === 500 ? '服务器内部错误' : err.message })
 })
 
 app.listen(PORT, () => {

@@ -129,8 +129,9 @@ const submitReply = async (item) => {
     const { data } = await feedbackApi.reply(item.id, {
       reply: item.replyContent.trim()
     })
-    item.reply = data.reply
-    item.reply_created_at = data.reply_created_at
+    const updated = data?.data || data || {}
+    item.reply = updated.reply
+    item.reply_created_at = updated.reply_created_at
     item.showReplyForm = false
     item.replyContent = ''
   } catch (err) {

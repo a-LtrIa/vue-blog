@@ -1,12 +1,13 @@
 import express from 'express'
-import { authMiddleware } from '../middleware/auth.js'
+import { authMiddleware, optionalAuth } from '../middleware/auth.js'
 import db from '../config/database.js'
 import { normalizeDates, normalizeDatesArray } from '../utils/date.js'
 
 const router = express.Router()
 
-router.get('/', (req, res) => {
-  const { page = 1, limit = 10, status, tag } = req.query
+router.get('/', optionalAuth, (req, res) => {
+  const { page = 1, limit = 10, tag } = req.query
+  const status = req.user ? req.query.status : 'published'
   const offset = (page - 1) * limit
 
   let sql = 'SELECT * FROM resources'
@@ -61,22 +62,25 @@ router.get('/', (req, res) => {
   })
 })
 
-router.get('/slug/:slug', (req, res) => {
+router.get('/slug/:slug', optionalAuth, (req, res) => {
   const resource = db.prepare('SELECT * FROM resources WHERE slug = ?').get(req.params.slug)
 
-  if (!resource) {
+  if (!resource || (resource.status !== 'published' && !req.user)) {
     return res.status(404).json({ error: '资源不存在' })
   }
 
-  db.prepare('UPDATE resources SET view_count = view_count + 1 WHERE id = ?').run(resource.id)
+  if (resource.status === 'published') {
+    db.prepare('UPDATE resources SET view_count = view_count + 1 WHERE id = ?').run(resource.id)
+    resource.view_count += 1
+  }
 
-  res.json(normalizeDates({ ...resource, view_count: resource.view_count + 1 }))
+  res.json(normalizeDates(resource))
 })
 
-router.get('/:id', (req, res) => {
+router.get('/:id', optionalAuth, (req, res) => {
   const resource = db.prepare('SELECT * FROM resources WHERE id = ?').get(req.params.id)
 
-  if (!resource) {
+  if (!resource || (resource.status !== 'published' && !req.user)) {
     return res.status(404).json({ error: '资源不存在' })
   }
 

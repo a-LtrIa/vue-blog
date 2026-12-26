@@ -90,7 +90,7 @@ router.post('/', (req, res) => {
       if (hourCount >= HOURLY_LIMIT_MAX) {
         return res.status(429).json({
           success: false,
-          message: '您今天的留言次数已达上限，请明天再来'
+          message: '留言太频繁了，请稍后再试'
         })
       }
       hourData.count++
@@ -129,6 +129,11 @@ router.put('/:id/reply', authMiddleware, (req, res) => {
 
     if (!reply || !reply.trim()) {
       return res.status(400).json({ success: false, message: '回复内容不能为空' })
+    }
+
+    const existing = db.prepare('SELECT id FROM feedback WHERE id = ?').get(id)
+    if (!existing) {
+      return res.status(404).json({ success: false, message: '留言不存在' })
     }
 
     db.prepare('UPDATE feedback SET reply = ?, reply_created_at = CURRENT_TIMESTAMP WHERE id = ?').run(reply.trim(), id)

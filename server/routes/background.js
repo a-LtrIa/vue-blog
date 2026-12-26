@@ -7,6 +7,7 @@ import http from 'http'
 import crypto from 'crypto'
 import { getChinaDateString } from '../utils/date.js'
 import db from '../config/database.js'
+import { authMiddleware } from '../middleware/auth.js'
 import multer from 'multer'
 import { v4 as uuidv4 } from 'uuid'
 
@@ -246,7 +247,7 @@ router.get('/random', async (req, res) => {
   }
 })
 
-router.get('/list', async (req, res) => {
+router.get('/list', authMiddleware, async (req, res) => {
   try {
     const meta = await ensureCache()
     if (!meta || !meta.files) {
@@ -282,7 +283,7 @@ router.get('/list', async (req, res) => {
   }
 })
 
-router.delete('/:filename', async (req, res) => {
+router.delete('/:filename', authMiddleware, async (req, res) => {
   try {
     const { filename } = req.params
 
@@ -312,7 +313,7 @@ router.delete('/:filename', async (req, res) => {
   }
 })
 
-router.post('/fetch', async (req, res) => {
+router.post('/fetch', authMiddleware, async (req, res) => {
   try {
     ensureCacheDir()
 
@@ -342,7 +343,7 @@ router.post('/fetch', async (req, res) => {
   }
 })
 
-router.post('/refresh', async (req, res) => {
+router.post('/refresh', authMiddleware, async (req, res) => {
   try {
     if (refreshPromise) {
       await refreshPromise
@@ -418,7 +419,7 @@ const upload = multer({
   }
 })
 
-router.post('/upload', upload.single('image'), async (req, res) => {
+router.post('/upload', authMiddleware, upload.single('image'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: '请选择要上传的图片' })
@@ -445,7 +446,7 @@ router.post('/upload', upload.single('image'), async (req, res) => {
   }
 })
 
-router.post('/:filename/preserve', async (req, res) => {
+router.post('/:filename/preserve', authMiddleware, async (req, res) => {
   try {
     const { filename } = req.params
 
@@ -471,7 +472,7 @@ router.post('/:filename/preserve', async (req, res) => {
   }
 })
 
-router.post('/:filename/unpreserve', async (req, res) => {
+router.post('/:filename/unpreserve', authMiddleware, async (req, res) => {
   try {
     const { filename } = req.params
 
@@ -494,7 +495,7 @@ router.post('/:filename/unpreserve', async (req, res) => {
   }
 })
 
-router.get('/preserved', async (req, res) => {
+router.get('/preserved', authMiddleware, async (req, res) => {
   try {
     const meta = getCachedMeta()
     let preservedFiles = meta?.preserved || []

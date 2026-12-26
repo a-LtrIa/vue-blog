@@ -68,6 +68,10 @@ router.post('/change-password', authMiddleware, (req, res) => {
     return res.status(400).json({ error: '旧密码和新密码不能为空' })
   }
 
+  if (newPassword.length < 6) {
+    return res.status(400).json({ error: '新密码长度至少为 6 位' })
+  }
+
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)
 
   if (!user) {
@@ -77,7 +81,7 @@ router.post('/change-password', authMiddleware, (req, res) => {
   const isValid = bcrypt.compareSync(oldPassword, user.password)
 
   if (!isValid) {
-    return res.status(401).json({ error: '旧密码错误' })
+    return res.status(400).json({ error: '旧密码错误' })
   }
 
   const hashedPassword = bcrypt.hashSync(newPassword, 10)
@@ -204,6 +208,7 @@ router.post('/reset-password', async (req, res) => {
   if (newPassword.length < 6) {
     return res.status(400).json({ error: '密码长度至少为 6 位' })
   }
+
 
   // 查找有效的重置令牌
   const resetToken = db.prepare(`

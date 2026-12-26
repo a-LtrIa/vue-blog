@@ -155,19 +155,32 @@ const routes = [
 
 const router = createRouter({
   history: createWebHistory('/admin/'),
-  routes
+  routes,
+  scrollBehavior() {
+    return { top: 0 }
+  }
 })
 
-router.beforeEach((to, from, next) => {
+// 只允许应用内相对路径，避免开放重定向
+const resolveRedirect = (redirect) => {
+  if (typeof redirect !== 'string') return '/'
+  if (!redirect.startsWith('/') || redirect.startsWith('//')) return '/'
+  return redirect
+}
+
+router.beforeEach((to) => {
   const authStore = useAuthStore()
 
   if (to.meta.requiresAuth !== false && !authStore.isAuthenticated) {
-    next({ name: 'Login' })
-  } else if (to.path === '/login' && authStore.isAuthenticated) {
-    next({ name: 'Dashboard' })
-  } else {
-    next()
+    const query = to.fullPath && to.fullPath !== '/' ? { redirect: to.fullPath } : {}
+    return { name: 'Login', query }
   }
+
+  if (to.name === 'Login' && authStore.isAuthenticated) {
+    return resolveRedirect(to.query.redirect)
+  }
+
+  return true
 })
 
 export default router

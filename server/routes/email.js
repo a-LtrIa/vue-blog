@@ -1,6 +1,6 @@
 import express from 'express'
 import { authMiddleware } from '../middleware/auth.js'
-import { saveEmailSettings, getSettings, sendEmail } from '../services/email.js'
+import { saveEmailSettings, getSettings, getSavedPassword, sendEmail } from '../services/email.js'
 
 const router = express.Router()
 
@@ -25,12 +25,18 @@ router.post('/', authMiddleware, (req, res) => {
       return res.status(400).json({ success: false, message: '请填写必要的SMTP配置' })
     }
 
+    const saved = getSettings()
+    // 密码留空或仍是掩码时，保留已保存的密码
+    const nextPassword = (!smtp_password || smtp_password === '********')
+      ? (saved?.smtp_password === '********' ? getSavedPassword() : saved?.smtp_password)
+      : smtp_password
+
     const settings = {
       smtp_host,
       smtp_port: parseInt(smtp_port),
       smtp_secure: smtp_secure === true || smtp_secure === 1,
       smtp_user,
-      smtp_password: smtp_password === '********' ? null : smtp_password,
+      smtp_password: nextPassword || '',
       from_email,
       admin_email,
       notify_admin: notify_admin === true || notify_admin === 1,
@@ -53,8 +59,19 @@ router.post('/test', authMiddleware, async (req, res) => {
   try {
     const { smtp_host, smtp_port, smtp_secure, smtp_user, smtp_password, from_email } = req.body
 
-    if (!smtp_host || !smtp_port || !smtp_user || !smtp_password || !from_email) {
+    const password = (!smtp_password || smtp_password === '********') ? getSavedPassword() : smtp_password
+    if (!smtp_host || !smtp_port || !smtp_user || !password || !from_email) {
       return res.status(400).json({ success: false, message: '请填写完整的测试邮件信息' })
+    }
+
+    // 测试时直接用表单里的配置发信（不落库），密码为空则回退到已保存密码
+    const testSettings = {
+      smtp_host,
+      smtp_port: parseInt(smtp_port),
+      smtp_secure: smtp_secure === true || smtp_secure === 1,
+      smtp_user,
+      smtp_password: password,
+      from_email
     }
 
     const result = await sendEmail({
@@ -68,7 +85,7 @@ router.post('/test', authMiddleware, async (req, res) => {
           <p>时间：${new Date().toLocaleString('zh-CN')}</p>
         </div>
       `
-    })
+    }, testSettings)
 
     if (result.success) {
       res.json({ success: true, message: '测试邮件发送成功' })

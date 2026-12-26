@@ -1,12 +1,12 @@
 import express from 'express'
-import { authMiddleware } from '../middleware/auth.js'
+import { authMiddleware, optionalAuth } from '../middleware/auth.js'
 import db from '../config/database.js'
 import { normalizeDates, normalizeDatesArray } from '../utils/date.js'
 
 const router = express.Router()
 
-router.get('/', (req, res) => {
-  const { status } = req.query
+router.get('/', optionalAuth, (req, res) => {
+  const status = req.user ? req.query.status : 'published'
 
   let sql = 'SELECT * FROM friend_links'
   const conditions = []
@@ -27,10 +27,10 @@ router.get('/', (req, res) => {
   res.json(normalizeDatesArray(links))
 })
 
-router.get('/:id', (req, res) => {
+router.get('/:id', optionalAuth, (req, res) => {
   const link = db.prepare('SELECT * FROM friend_links WHERE id = ?').get(req.params.id)
 
-  if (!link) {
+  if (!link || (link.status !== 'published' && !req.user)) {
     return res.status(404).json({ error: '友情链接不存在' })
   }
 
